@@ -115,6 +115,13 @@ struct tas_api_t {
   // history -- which is what makes it usable in a loop.
   int (*do_export_run_to_group)(const char *name, int start_tick, int count, const void *records,
                                 size_t record_stride);
+  // The same, but the new group starts where `source_track`'s group does: the
+  // starting-state overrides pinned on that track come along, so a run that
+  // does not begin at the level's own spawn still replays in the right place.
+  // `source_track` below zero means no start to copy, which is what the plain
+  // call above does.
+  int (*do_export_run_to_group_like)(const char *name, int source_track, int start_tick, int count,
+                                     const void *records, size_t record_stride);
 
   const char *(*get_level_name)(void);
   const char *(*get_level_path)(void);
@@ -238,7 +245,7 @@ struct tas_api_t {
 // host refuses anything else, exactly as it does for game modules.
 //
 // Bump this whenever the structs, the exports, or the meaning of either change.
-#define FRAMETEE_PLUGIN_ABI_VERSION 12u
+#define FRAMETEE_PLUGIN_ABI_VERSION 13u
 #define GET_PLUGIN_ABI_VERSION_FUNC_NAME "plugin_abi_version"
 typedef uint32_t (*plugin_abi_version_func)(void);
 
