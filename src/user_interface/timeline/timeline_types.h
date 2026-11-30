@@ -15,6 +15,9 @@
 #define MAX_SNIPPET_INPUT_EFFECTS 16
 #define MAX_TIMELINE_GROUP_NAME 64
 #define MAX_TRACK_NAME 64
+// How many take boundaries the timeline keeps. A run cut into 200-tick takes
+// reaches this after 12800 ticks; past it the oldest mark is dropped.
+#define MAX_SEGMENT_MARKS 64
 
 // Ring of periodic world snapshots, so scrubbing backwards does not have to
 // re-simulate from tick zero. The worlds belong to the active game; the engine
@@ -329,6 +332,13 @@ struct timeline_state {
   // Bumped whenever the events change, for what is derived from them (their sounds).
   uint64_t event_revision;
   int event_capacity;
+
+  // Where the user cut the run into takes (0..200, 201..400, ...). A mark is a
+  // boundary held in global ticks: it carries no inputs of its own, it only says
+  // where one take ends and the next one starts. Marks live with the session and
+  // are not saved with the project.
+  int segment_marks[MAX_SEGMENT_MARKS];
+  int segment_mark_count;
 
   // Interaction State
   snippet_id_vector_t selected_snippets;

@@ -302,6 +302,8 @@ void keybinds_init(keybind_manager_t *manager) {
   set_action_info(manager, ACTION_TRIM_SNIPPET, "trim_snippet", "Trim Recording", "Recording");
   set_action_info(manager, ACTION_TRIM_CONTROLLED, "trim_controlled", "Trim Controlled Player's Recording", "Recording");
   set_action_info(manager, ACTION_CANCEL_RECORDING, "cancel_recording", "Cancel Recording", "Recording");
+  set_action_info(manager, ACTION_SEGMENT_MARK, "segment_mark", "Mark Take Boundary", "Recording");
+  set_action_info(manager, ACTION_SEGMENT_APPLY, "segment_apply", "Close Take At Playhead", "Recording");
   // Listed with the game's linked inputs by keybinds_bind_game, and not at all for a game without
   // them, where it does nothing.
   set_action_info(manager, ACTION_TOGGLE_LINKED_COPY, "toggle_linked_copy", "Toggle Linked Input Copy", "");
@@ -363,6 +365,8 @@ void keybinds_init(keybind_manager_t *manager) {
   keybinds_add(manager, ACTION_TRIM_SNIPPET, (key_combo_t){ImGuiKey_F, false, false, false});
   keybinds_add(manager, ACTION_TRIM_CONTROLLED, (key_combo_t){ImGuiKey_F, true, false, false});
   keybinds_add(manager, ACTION_CANCEL_RECORDING, (key_combo_t){ImGuiKey_F4, false, false, false});
+  keybinds_add(manager, ACTION_SEGMENT_MARK, (key_combo_t){ImGuiKey_M, false, false, false});
+  keybinds_add(manager, ACTION_SEGMENT_APPLY, (key_combo_t){ImGuiKey_M, false, false, true});
   keybinds_add(manager, ACTION_TOGGLE_LINKED_COPY, (key_combo_t){ImGuiKey_R, false, false, false});
   keybinds_add(manager, ACTION_RELEASE_LINKED_KEYS, (key_combo_t){ImGuiKey_R, false, false, true});
   keybinds_add(manager, ACTION_ZOOM_IN, (key_combo_t){ImGuiKey_Equal, false, false, false});

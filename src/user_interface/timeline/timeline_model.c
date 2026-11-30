@@ -289,6 +289,10 @@ void model_init(timeline_state_t *ts, ui_handler_t *ui) {
   ++ts->event_revision;
   ts->event_capacity = 0;
 
+  // Take boundaries are the user's cutting lines for the run at hand, so a new
+  // timeline (another project, a fresh run) starts without any.
+  ts->segment_mark_count = 0;
+
   snippet_id_vector_init(&ts->selected_snippets);
   model_add_group(ts, "Group 1");
   model_sync_tracks_to_world(ts, 0);

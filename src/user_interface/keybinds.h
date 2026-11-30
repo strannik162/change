@@ -48,6 +48,10 @@ typedef enum {
   // recording
   ACTION_TRIM_SNIPPET,
   ACTION_TRIM_CONTROLLED,
+  // Takes: a boundary dropped at the playhead, and handing a take's new length to
+  // everything after it.
+  ACTION_SEGMENT_MARK,
+  ACTION_SEGMENT_APPLY,
   ACTION_CANCEL_RECORDING,
   ACTION_TOGGLE_LINKED_COPY,
   ACTION_ENABLE_LINKED_COPY,

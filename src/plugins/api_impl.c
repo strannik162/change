@@ -435,31 +435,6 @@ static int api_do_export_run_to_group(const char *name, int start_tick, int coun
   return group_index;
 }
 
-// A group made by do_export_run_to_group starts the way the level does. A run
-// authored from a start the user pinned elsewhere would then replay from the
-// wrong place, so the caller can name the track whose start it wants instead.
-static int api_do_export_run_to_group_like(const char *name, int source_track, int start_tick, int count,
-                                           const void *records, size_t record_stride) {
-  const int group_index = api_do_export_run_to_group(name, start_tick, count, records, record_stride);
-  if (group_index < 0 || source_track < 0) return group_index;
-
-  timeline_state_t *ts = &g_ui_handler_for_api->timeline;
-  if (source_track >= ts->player_track_count) return group_index;
-  const starting_config_t *source = &ts->player_tracks[source_track].starting_config;
-  if (!source->enabled || source->override_count <= 0) return group_index;
-
-  int track_index = -1;
-  for (int i = 0; i < ts->player_track_count && track_index < 0; ++i)
-    if (model_track_group_index(ts, i) == group_index) track_index = i;
-  if (track_index < 0) return group_index;
-
-  ts->player_tracks[track_index].starting_config = *source;
-  model_rebind_starting_strings(&ts->player_tracks[track_index].starting_config);
-  model_apply_starting_config(ts, track_index);
-  model_recalc_group_physics(ts, group_index, start_tick);
-  return group_index;
-}
-
 static const char *api_get_level_name(void) { return g_ui_handler_for_api->loaded_level_name; }
 static const char *api_get_level_path(void) { return g_ui_handler_for_api->loaded_level_path; }
 static bool api_viewport_accepts_input(bool continuing_drag) {
@@ -651,7 +626,6 @@ tas_api_t api_init(ui_handler_t *ui_handler) {
       .do_create_track = api_do_create_track,
       .register_undo_command = api_register_undo_command,
       .do_export_run_to_group = api_do_export_run_to_group,
-      .do_export_run_to_group_like = api_do_export_run_to_group_like,
       .do_create_snippet = api_do_create_snippet,
       .find_snippet_at = api_find_snippet_at,
       .do_set_inputs = api_do_set_inputs,

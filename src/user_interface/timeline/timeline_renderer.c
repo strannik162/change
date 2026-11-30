@@ -372,11 +372,29 @@ void renderer_draw_header(timeline_state_t *ts, ImDrawList *draw_list, ImRect he
   ImDrawList_PopClipRect(draw_list);
 }
 
+// The user's take boundaries: plain lines across the rows, so where one take stops and
+// the next one starts is visible at a glance. They are drawn under the playhead line.
+static void renderer_draw_take_boundaries(timeline_state_t *ts, ImDrawList *draw_list, ImRect timeline_rect) {
+  if (ts->segment_mark_count <= 0) return;
+  float dpi_scale = gfx_get_ui_scale();
+  float y0 = renderer_get_track_screen_y(ts, 0);
+  float y1 = renderer_get_track_screen_y(ts, ts->player_track_count - 1) + ts->track_height * dpi_scale;
+  const ImU32 mark_color = igGetColorU32_Col(ImGuiCol_TextDisabled, 0.85f);
+
+  for (int i = 0; i < ts->segment_mark_count; ++i) {
+    float x = renderer_tick_to_screen_x(ts, ts->segment_marks[i], timeline_rect.Min.x);
+    if (x < timeline_rect.Min.x || x > timeline_rect.Max.x) continue;
+    ImDrawList_AddLine(draw_list, (ImVec2){x, y0}, (ImVec2){x, y1}, mark_color, 1.0f * dpi_scale);
+  }
+}
+
 void renderer_draw_playhead_line(timeline_state_t *ts, ImDrawList *draw_list, ImRect timeline_rect) {
   if (ts->player_track_count <= 0) return;
   float dpi_scale = gfx_get_ui_scale();
   float y0 = renderer_get_track_screen_y(ts, 0);
   float y1 = renderer_get_track_screen_y(ts, ts->player_track_count - 1) + ts->track_height * dpi_scale;
+
+  renderer_draw_take_boundaries(ts, draw_list, timeline_rect);
 
   int stack_groups[64];
   int *group_list = stack_groups;

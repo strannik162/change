@@ -1041,6 +1041,84 @@ undo_command_t *commands_create_trim_snippet(ui_handler_t *ui, int snippet_id, i
   return &cmd->base;
 }
 
+// Shifting a tail: everything at or after one tick moves together, so a take that
+// changed length carries the rest of the run with it instead of leaving a gap or an
+// overlap behind. Every group moves, or the players would drift apart from each other;
+// ticks are kept per group, the way the timeline keeps its snippets.
+typedef struct {
+  undo_command_t base;
+  int from_tick;
+  int delta;
+} ShiftFromTickCommand;
+
+static void apply_shift_from_tick(timeline_state_t *ts, int from_tick, int delta) {
+  if (delta == 0) return;
+
+  for (int g = 0; g < ts->group_count; ++g) {
+    timeline_group_t *group = ts->groups[g];
+    if (!group) continue;
+    const int local_from = from_tick - group->start_offset;
+    bool touched = false;
+
+    for (int i = 0; i < ts->player_track_count; ++i) {
+      player_track_t *track = &ts->player_tracks[i];
+      if (track->group_index != g) continue;
+      for (int s = 0; s < track->snippet_count; ++s) {
+        input_snippet_t *other = &track->snippets[s];
+        if (other->start_tick < local_from) continue;
+        other->start_tick += delta;
+        other->end_tick += delta;
+        touched = true;
+      }
+    }
+
+    // The game's events ride along with the ticks they were reported at.
+    for (int i = 0; i < ts->event_count; ++i) {
+      timeline_event_t *event = &ts->events[i];
+      if (event->group_index != g) continue;
+      if (event->tick < local_from) continue;
+      event->tick += delta;
+      touched = true;
+    }
+
+    if (touched) model_recalc_group_physics(ts, g, delta < 0 ? local_from + delta : local_from);
+  }
+
+  // The take boundaries themselves move, so the next take still starts where this one ends.
+  for (int i = 0; i < ts->segment_mark_count; ++i) {
+    if (ts->segment_marks[i] >= from_tick) ts->segment_marks[i] += delta;
+  }
+}
+
+static void undo_shift_from_tick(void *cmd, void *ts_void) {
+  ShiftFromTickCommand *c = (ShiftFromTickCommand *)cmd;
+  apply_shift_from_tick((timeline_state_t *)ts_void, c->from_tick + c->delta, -c->delta);
+}
+
+static void redo_shift_from_tick(void *cmd, void *ts_void) {
+  ShiftFromTickCommand *c = (ShiftFromTickCommand *)cmd;
+  apply_shift_from_tick((timeline_state_t *)ts_void, c->from_tick, c->delta);
+}
+
+undo_command_t *commands_create_shift_from_tick(ui_handler_t *ui, int from_tick, int delta) {
+  timeline_state_t *ts = &ui->timeline;
+  if (delta == 0) return NULL;
+
+  ShiftFromTickCommand *cmd = calloc(1, sizeof(ShiftFromTickCommand));
+  if (!cmd) return NULL;
+  cmd->base.undo = undo_shift_from_tick;
+  cmd->base.redo = redo_shift_from_tick;
+  cmd->base.cleanup = free;
+  cmd->from_tick = from_tick;
+  cmd->delta = delta;
+  snprintf(cmd->base.description, sizeof(cmd->base.description), "%s tail by %d ticks",
+           delta > 0 ? "Push out" : "Pull in", delta > 0 ? delta : -delta);
+
+  // Perform the move here, the way the other commands do, so one command is one step.
+  redo_shift_from_tick(&cmd->base, ts);
+  return &cmd->base;
+}
+
 undo_command_t *commands_create_add_snippet(ui_handler_t *ui, int track_idx, int start_tick, int duration) {
   return create_add_snippet_command(&ui->timeline, track_idx, start_tick, duration, "Add Snippet", NULL);
 }

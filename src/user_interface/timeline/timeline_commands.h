@@ -28,6 +28,12 @@ struct undo_command_t *commands_create_toggle_selected_snippets_active(ui_handle
 struct undo_command_t *commands_create_trim_snippet(ui_handler_t *ui, int snippet_id, int new_start_tick, int new_end_tick);
 struct undo_command_t *commands_create_remove_track(ui_handler_t *ui, int track_index);
 
+// Moves everything at or after `from_tick` - every group's snippets and events, and
+// the take marks - by `delta` ticks. This is how a re-cut take hands its new length
+// to the rest of the run: the take ends where the playhead is, and whatever came
+// after it starts from there.
+struct undo_command_t *commands_create_shift_from_tick(ui_handler_t *ui, int from_tick, int delta);
+
 // Structural group operations can change group/track indices and their owned snippets/events in
 // one step. Capture immediately before the operation, then create the command after it succeeds.
 // The resulting command owns `before` and restores the complete timeline data on undo/redo.

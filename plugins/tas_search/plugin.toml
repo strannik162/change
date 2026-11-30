@@ -1,6 +1,0 @@
-# See docs/plugins.md. Read as data by the editor; nothing here is verified.
-name = "TAS Search"
-author = "FrameTee"
-version = "0.1.0"
-description = "Beam search that shortens a recorded run while it keeps to its path."
-repository = "https://github.com/Teero888/frametee/tree/master/plugins/tas_search"

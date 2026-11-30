@@ -270,6 +270,66 @@ void interaction_update_mouse(timeline_state_t *ts) {
   if (ts->recording) write_recording_cursor(ts->ui, &ts->player_tracks[track_index].current_input);
 }
 
+// Takes are cut by hand: pause where the take should end and drop a boundary there.
+// A mark carries no inputs and jumps nothing, it only says where one take stops and
+// the next one starts. Pressing it again on the same tick takes the mark away.
+static void interaction_mark_take_boundary(timeline_state_t *ts) {
+  const int tick = ts->current_tick;
+  for (int i = 0; i < ts->segment_mark_count; ++i) {
+    if (ts->segment_marks[i] != tick) continue;
+    for (int j = i; j + 1 < ts->segment_mark_count; ++j)
+      ts->segment_marks[j] = ts->segment_marks[j + 1];
+    ts->segment_mark_count--;
+    return;
+  }
+
+  // Full: the oldest boundary goes, so the recent takes stay cut.
+  if (ts->segment_mark_count >= MAX_SEGMENT_MARKS) {
+    for (int j = 0; j + 1 < ts->segment_mark_count; ++j)
+      ts->segment_marks[j] = ts->segment_marks[j + 1];
+    ts->segment_mark_count--;
+  }
+
+  // The array stays sorted by tick; drawing, the tail shift and the next close all rely on it.
+  int pos = 0;
+  while (pos < ts->segment_mark_count && ts->segment_marks[pos] < tick)
+    pos++;
+  for (int j = ts->segment_mark_count; j > pos; --j)
+    ts->segment_marks[j] = ts->segment_marks[j - 1];
+  ts->segment_marks[pos] = tick;
+  ts->segment_mark_count++;
+}
+
+// Hands the take under the playhead its real length: the playhead becomes the take's
+// end, and everything after the old boundary moves by the difference, so the next take
+// still starts exactly where this one ends - no gap and no overlap.
+static void interaction_close_take_at_playhead(timeline_state_t *ts) {
+  const int playhead = ts->current_tick;
+  // The boundary this take was cut at: the nearest one. A take that got shorter leaves
+  // the playhead before its boundary, one that got longer leaves it after, and both mean
+  // the same boundary, so the nearest is the one to move.
+  int boundary = -1;
+  int best_distance = 0;
+  for (int i = 0; i < ts->segment_mark_count; ++i) {
+    const int distance = ts->segment_marks[i] > playhead ? ts->segment_marks[i] - playhead : playhead - ts->segment_marks[i];
+    if (boundary >= 0 && distance >= best_distance) continue;
+    boundary = ts->segment_marks[i];
+    best_distance = distance;
+  }
+  if (boundary < 0) return;
+  // Past the last boundary nothing was cut off, so the run simply ends there: the
+  // boundary behind the playhead is that last take's start, not something to move.
+  bool has_later = false;
+  for (int i = 0; i < ts->segment_mark_count; ++i)
+    if (ts->segment_marks[i] > playhead) has_later = true;
+  if (boundary < playhead && !has_later) return;
+  const int delta = playhead - boundary;
+  if (delta == 0) return;
+
+  undo_command_t *cmd = commands_create_shift_from_tick(ts->ui, boundary, delta);
+  if (cmd) undo_manager_register_command(&ts->ui->undo_manager, cmd);
+}
+
 // Main Interaction Handlers
 void interaction_handle_playback_and_shortcuts(timeline_state_t *ts) {
   ts->playback_speed = ts->gui_playback_speed;
@@ -341,6 +401,11 @@ void interaction_handle_playback_and_shortcuts(timeline_state_t *ts) {
     ts->is_playing = 0;
     interaction_cancel_recording(ts);
   }
+
+  // Take boundaries, the manual TAS loop: mark where the take ends, rework it, then
+  // close the take on the playhead so the rest of the run follows the new length.
+  if (keybinds_is_action_pressed(&ts->ui->keybinds, ACTION_SEGMENT_MARK, false)) interaction_mark_take_boundary(ts);
+  if (keybinds_is_action_pressed(&ts->ui->keybinds, ACTION_SEGMENT_APPLY, false)) interaction_close_take_at_playhead(ts);
 
   // Trim shortcut (explicit trigger only)
   if (keybinds_is_action_down(&ts->ui->keybinds, ACTION_TRIM_SNIPPET)) interaction_trim_recording_snippet(ts, false);
