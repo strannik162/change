@@ -232,6 +232,26 @@ void renderer_draw_controls(timeline_state_t *ts) {
   ui_toggle_style_pop();
   if (igIsItemHovered(ImGuiHoveredFlags_None)) igSetTooltip("Follow playhead");
 
+  // The takes in words, because a boundary at the playhead sits under its line and a
+  // silent key press reads as nothing happening at all.
+  igSameLine(0, 12 * dpi_scale);
+  if (ts->segment_mark_count <= 0) {
+    igTextDisabled("%s", "Takes: none (M marks one)");
+  } else {
+    char takes[96];
+    int len = snprintf(takes, sizeof(takes), "Takes: %d at", ts->segment_mark_count);
+    for (int i = 0; i < ts->segment_mark_count && len > 0 && (size_t)len < sizeof(takes); ++i) {
+      const int shown = ts->segment_mark_count > 4 ? 4 : ts->segment_mark_count;
+      if (i >= shown) {
+        len += snprintf(takes + len, sizeof(takes) - (size_t)len, " ...");
+        break;
+      }
+      len += snprintf(takes + len, sizeof(takes) - (size_t)len, " %d", ts->segment_marks[i]);
+    }
+    igText("%s", takes);
+    if (igIsItemHovered(ImGuiHoveredFlags_None)) igSetTooltip("M marks a take boundary here\nShift+M closes the take at the playhead");
+  }
+
   igSameLine(0, 12 * dpi_scale);
   igText("Zoom");
   igSameLine(0, 4 * dpi_scale);
@@ -372,19 +392,45 @@ void renderer_draw_header(timeline_state_t *ts, ImDrawList *draw_list, ImRect he
   ImDrawList_PopClipRect(draw_list);
 }
 
-// The user's take boundaries: plain lines across the rows, so where one take stops and
-// the next one starts is visible at a glance. They are drawn under the playhead line.
+// The user's take boundaries. They are drawn as broken orange lines so they never read
+// as the playhead, and each one gets a flag on top of the rows: a boundary placed where
+// the playhead already stands would otherwise be invisible, sitting under its line.
+static ImU32 take_boundary_color(void) { return igGetColorU32_Vec4((ImVec4){1.0f, 0.62f, 0.16f, 0.95f}); }
+
 static void renderer_draw_take_boundaries(timeline_state_t *ts, ImDrawList *draw_list, ImRect timeline_rect) {
-  if (ts->segment_mark_count <= 0) return;
+  if (ts->segment_mark_count <= 0 || ts->player_track_count <= 0) return;
   float dpi_scale = gfx_get_ui_scale();
   float y0 = renderer_get_track_screen_y(ts, 0);
   float y1 = renderer_get_track_screen_y(ts, ts->player_track_count - 1) + ts->track_height * dpi_scale;
-  const ImU32 mark_color = igGetColorU32_Col(ImGuiCol_TextDisabled, 0.85f);
+  const ImU32 mark_color = take_boundary_color();
+  const float dash = 5.0f * dpi_scale;
 
   for (int i = 0; i < ts->segment_mark_count; ++i) {
     float x = renderer_tick_to_screen_x(ts, ts->segment_marks[i], timeline_rect.Min.x);
     if (x < timeline_rect.Min.x || x > timeline_rect.Max.x) continue;
-    ImDrawList_AddLine(draw_list, (ImVec2){x, y0}, (ImVec2){x, y1}, mark_color, 1.0f * dpi_scale);
+    for (float y = y0; y < y1; y += dash * 2.0f) {
+      const float y_end = (y + dash < y1) ? y + dash : y1;
+      ImDrawList_AddLine(draw_list, (ImVec2){x, y}, (ImVec2){x, y_end}, mark_color, 1.0f * dpi_scale);
+    }
+  }
+}
+
+// Drawn after the playheads: the flag has to win even where both lines coincide.
+static void renderer_draw_take_boundary_flags(timeline_state_t *ts, ImDrawList *draw_list, ImRect timeline_rect) {
+  if (ts->segment_mark_count <= 0 || ts->player_track_count <= 0) return;
+  float dpi_scale = gfx_get_ui_scale();
+  const float y0 = renderer_get_track_screen_y(ts, 0);
+  const ImU32 mark_color = take_boundary_color();
+  const float half = 6.0f * dpi_scale;
+  const float height = 9.0f * dpi_scale;
+
+  for (int i = 0; i < ts->segment_mark_count; ++i) {
+    float x = renderer_tick_to_screen_x(ts, ts->segment_marks[i], timeline_rect.Min.x);
+    if (x < timeline_rect.Min.x || x > timeline_rect.Max.x) continue;
+    ImVec2 left = {x - half, y0 + 1.0f};
+    ImVec2 right = {x + half, y0 + 1.0f};
+    ImVec2 tip = {x, y0 + 1.0f + height};
+    ImDrawList_AddTriangleFilled(draw_list, left, right, tip, mark_color);
   }
 }
 
@@ -417,6 +463,9 @@ void renderer_draw_playhead_line(timeline_state_t *ts, ImDrawList *draw_list, Im
   }
 
   if (group_list != stack_groups) free(group_list);
+
+  // Boundaries last, so one that sits where a playhead stands still shows.
+  renderer_draw_take_boundary_flags(ts, draw_list, timeline_rect);
 }
 
 void renderer_draw_playhead_handle(timeline_state_t *ts, ImDrawList *draw_list, ImRect timeline_rect, ImRect header_bb) {
